@@ -1,0 +1,21 @@
+{
+  "folders": [
+    {
+      "name": "📱 Mobile App",
+      "path": "mobile_app"
+    },
+    {
+      "name": "⚡ IoT Firmware",
+      "path": "iot"
+    }
+  ],
+  "settings": {
+    "files.exclude": {
+      "**/.git": true,
+      "**/.svn": true,
+      "**/.hg": true,
+      "**/CVS": true,
+      "**/.DS_Store": true
+    }
+  }
+}
