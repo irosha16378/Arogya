@@ -1,444 +1,492 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
-import '../models/sensor_data.dart';
-import '../providers/ble_provider.dart';
-import '../services/ble_service.dart';
-import '../theme/app_theme.dart';
-import '../widgets/mq135_sensor_card.dart';
-import '../widgets/mq3_sensor_card.dart';
-import '../widgets/signal_badge.dart';
-import '../widgets/tds_gauge_card.dart';
-import 'splash_scan_screen.dart';
 
-/// Screen 2: Real-Time Dashboard (Main Screen)
-class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+import '../models/sensor_reading.dart';
+import '../services/mock_data_service.dart';
+import '../widgets/sensor_gauge_card.dart';
 
-  void _showDisconnectDialog(BuildContext context, BleProvider ble) {
-    showDialog(
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({super.key, required this.dataService});
+
+  final MockDataService dataService;
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  late SensorReading _reading;
+  StreamSubscription<SensorReading>? _subscription;
+  MockScenario _selectedScenario = MockScenario.safe;
+
+  @override
+  void initState() {
+    super.initState();
+    _reading = widget.dataService.current;
+    _subscription = widget.dataService.stream.listen((reading) {
+      if (mounted) setState(() => _reading = reading);
+    });
+    widget.dataService.start();
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    widget.dataService.stop();
+    super.dispose();
+  }
+
+  void _selectScenario(MockScenario scenario) {
+    setState(() => _selectedScenario = scenario);
+    widget.dataService.selectScenario(scenario);
+  }
+
+  Future<void> _disconnect() async {
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Disconnect Device?',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          'Are you sure you want to disconnect from ${ble.connectedDeviceName}?',
-          style: GoogleFonts.plusJakartaSans(color: AppTheme.textSecondary),
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text('Disconnect Arogya?'),
+        content: const Text(
+          'The mock dashboard will return to the connection screen.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await ble.disconnect();
-              if (context.mounted) {
-                Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const SplashScanScreen()),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.statusDanger,
-            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
             child: const Text('Disconnect'),
           ),
         ],
       ),
     );
-  }
 
-  void _showRawLogsModal(BuildContext context, BleProvider ble) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        height: MediaQuery.of(context).size.height * 0.65,
-        decoration: const BoxDecoration(
-          color: Color(0xFF0F172A),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.terminal_rounded, color: AppTheme.primaryLight),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Live BLE Telemetry Feed',
-                      style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Colors.white70),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                ),
-              ],
-            ),
-            const Divider(color: Colors.white12),
-            Expanded(
-              child: ble.packetLogs.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Awaiting incoming BLE packets from ESP32...',
-                        style: GoogleFonts.firaCode(color: Colors.white54),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: ble.packetLogs.length,
-                      reverse: true,
-                      itemBuilder: (context, index) {
-                        final log =
-                            ble.packetLogs[ble.packetLogs.length - 1 - index];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2.5),
-                          child: Text(
-                            log,
-                            style: GoogleFonts.firaCode(
-                              color: const Color(0xFF38BDF8),
-                              fontSize: 12,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
+    if (confirmed == true && mounted) {
+      widget.dataService.stop();
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil('/connection', (route) => false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<BleProvider>(
-      builder: (context, ble, child) {
-        final data = ble.currentData;
-        final isConnected = ble.status == BleConnectionStatus.connected;
-        final history = ble.history;
+    final statusColor = _statusColor(_reading.status);
 
-        final tdsHistory = history.map((e) => e.tds).toList();
-        final mq3History = history.map((e) => e.mq3).toList();
-        final mq135History = history.map((e) => e.mq135).toList();
-
-        return Scaffold(
-          backgroundColor: AppTheme.backgroundLight,
-          appBar: _buildAppBar(context, ble, isConnected),
-          body: SafeArea(
-            child: Column(
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        titleSpacing: 18,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Connected: Arogya',
+              style: TextStyle(
+                color: Color(0xFF0F172A),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            SizedBox(height: 2),
+            Row(
               children: [
-                // Reconnection / Offline Banner
-                if (!isConnected)
-                  _buildDisconnectionBanner(context, ble),
-
-                // Main Scrollable Telemetry Cards
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () async {
-                      if (!ble.isSimulatorMode && ble.connectedDevice != null) {
-                        await ble.connect(ble.connectedDevice!);
-                      }
-                    },
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      children: [
-                        // Composite Health Overview Banner
-                        _buildCompositeHealthCard(data, isConnected),
-
-                        const SizedBox(height: 18),
-
-                        // Sensor Card 1: TDS (Total Dissolved Solids)
-                        TdsGaugeCard(
-                          data: data,
-                          history: tdsHistory,
-                        ),
-
-                        const SizedBox(height: 18),
-
-                        // Sensor Card 2: MQ-3 (Alcohol / Purity Sensor)
-                        Mq3SensorCard(
-                          data: data,
-                          history: mq3History,
-                        ),
-
-                        const SizedBox(height: 18),
-
-                        // Sensor Card 3: MQ-135 (Air / Gas Quality Sensor)
-                        Mq135SensorCard(
-                          data: data,
-                          history: mq135History,
-                        ),
-
-                        const SizedBox(height: 20),
-
-                        // Raw Telemetry String preview bar
-                        _buildRawPacketCard(context, ble, data),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  PreferredSizeWidget _buildAppBar(
-    BuildContext context,
-    BleProvider ble,
-    bool isConnected,
-  ) {
-    return AppBar(
-      titleSpacing: 16,
-      automaticallyImplyLeading: false,
-      title: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: AppTheme.primaryBlue.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.water_drop_rounded,
-              color: AppTheme.primaryBlue,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Connected (${ble.connectedDeviceName})',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
+                Icon(Icons.circle, color: Color(0xFF10B981), size: 8),
+                SizedBox(width: 5),
                 Text(
-                  isConnected ? 'Live Telemetry Active' : 'Disconnected',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: isConnected ? AppTheme.statusSafe : AppTheme.statusDanger,
+                  'Live mock telemetry',
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.battery_full_rounded,
+                  color: Color(0xFF059669),
+                  size: 21,
+                ),
+                SizedBox(width: 3),
+                Text(
+                  '86%',
+                  style: TextStyle(
+                    color: Color(0xFF059669),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-      actions: [
-        // Signal / Battery Badge
-        SignalBadge(
-          isConnected: isConnected,
-          isDemo: ble.isSimulatorMode,
-        ),
-        const SizedBox(width: 8),
-
-        // Disconnect or Options menu
-        IconButton(
-          icon: const Icon(Icons.power_settings_new_rounded),
-          color: AppTheme.statusDanger,
-          tooltip: 'Disconnect',
-          onPressed: () => _showDisconnectDialog(context, ble),
-        ),
-        const SizedBox(width: 8),
-      ],
-    );
-  }
-
-  Widget _buildDisconnectionBanner(BuildContext context, BleProvider ble) {
-    return Container(
-      width: double.infinity,
-      color: AppTheme.statusDangerBg,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.warning_amber_rounded,
-            color: AppTheme.statusDanger,
-            size: 20,
+          IconButton(
+            tooltip: 'Test history',
+            onPressed: () => Navigator.of(context).pushNamed('/history'),
+            icon: const Icon(Icons.history_rounded),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Arogya device disconnected.',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.statusDanger,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(builder: (_) => const SplashScanScreen()),
-              );
-            },
-            child: Text(
-              'Reconnect',
-              style: GoogleFonts.plusJakartaSans(
-                fontWeight: FontWeight.w700,
-                color: AppTheme.statusDanger,
-              ),
+          IconButton(
+            tooltip: 'Disconnect',
+            onPressed: _disconnect,
+            icon: const Icon(
+              Icons.power_settings_new_rounded,
+              color: Color(0xFFDC2626),
             ),
           ),
         ],
       ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+                children: [
+                  _PredictionHero(reading: _reading, color: statusColor),
+                  const SizedBox(height: 18),
+                  SensorGaugeCard(
+                    title: 'TDS Sensor',
+                    subtitle: 'Total dissolved solids',
+                    value: _reading.tds.toStringAsFixed(0),
+                    unit: 'ppm',
+                    statusLabel: _tdsLabel(_reading.tds),
+                    statusColor: _tdsColor(_reading.tds),
+                    icon: Icons.water_drop_rounded,
+                    progress: _reading.tds / 600,
+                    style: SensorGaugeStyle.circular,
+                    note: _tdsNote(_reading.tds),
+                  ),
+                  const SizedBox(height: 14),
+                  SensorGaugeCard(
+                    title: 'MQ-3 Alcohol Sensor',
+                    subtitle: 'Alcohol vapor & adulteration',
+                    value: _reading.mq3.toStringAsFixed(0),
+                    unit: 'raw',
+                    statusLabel: _mq3Label(_reading.mq3),
+                    statusColor: _mq3Color(_reading.mq3),
+                    icon: Icons.science_rounded,
+                    progress: _reading.mq3 / 4000,
+                    style: SensorGaugeStyle.linear,
+                    note: _mq3Note(_reading.mq3),
+                  ),
+                  const SizedBox(height: 14),
+                  SensorGaugeCard(
+                    title: 'MQ-135 Gas / Spoilage',
+                    subtitle: 'Air quality and odor indicators',
+                    value: _reading.mq135.toStringAsFixed(0),
+                    unit: 'reading',
+                    statusLabel: _mq135Label(_reading.mq135),
+                    statusColor: _mq135Color(_reading.mq135),
+                    icon: Icons.air_rounded,
+                    progress: _reading.mq135 / 1000,
+                    style: SensorGaugeStyle.numeric,
+                    note: _mq135Note(_reading.mq135),
+                  ),
+                ],
+              ),
+            ),
+            _SimulationControls(
+              selected: _selectedScenario,
+              onSelected: _selectScenario,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildCompositeHealthCard(SensorData data, bool isConnected) {
-    final isSafe = data.isOverallSafe;
-    final statusColor = isSafe ? AppTheme.statusSafe : AppTheme.statusWarning;
+  Color _statusColor(QualityStatus status) {
+    switch (status) {
+      case QualityStatus.safe:
+        return const Color(0xFF10B981);
+      case QualityStatus.warning:
+        return const Color(0xFFF59E0B);
+      case QualityStatus.contaminated:
+        return const Color(0xFFDC2626);
+    }
+  }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+  String _tdsLabel(double value) =>
+      value < 300 ? 'SAFE' : (value < 600 ? 'HIGH' : 'CRITICAL');
+  Color _tdsColor(double value) => value < 300
+      ? const Color(0xFF10B981)
+      : (value < 600 ? const Color(0xFFF59E0B) : const Color(0xFFDC2626));
+  String _tdsNote(double value) => value < 300
+      ? 'TDS is within the preferred drinking range.'
+      : 'TDS is elevated; inspect mineral and impurity levels.';
+
+  String _mq3Label(double value) =>
+      value < 3000 ? 'NORMAL' : 'ALCOHOL DETECTED';
+  Color _mq3Color(double value) =>
+      value < 3000 ? const Color(0xFF10B981) : const Color(0xFFDC2626);
+  String _mq3Note(double value) => value < 3000
+      ? 'No significant alcohol vapor detected.'
+      : 'Alcohol vapor or adulteration may be present.';
+
+  String _mq135Label(double value) =>
+      value < 600 ? 'FRESH' : 'SPOILAGE DETECTED';
+  Color _mq135Color(double value) => value < 600
+      ? const Color(0xFF10B981)
+      : (value < 800 ? const Color(0xFFF59E0B) : const Color(0xFFDC2626));
+  String _mq135Note(double value) => value < 600
+      ? 'Air and odor quality appears fresh.'
+      : 'Gas or spoilage indicators are elevated.';
+}
+
+class _PredictionHero extends StatelessWidget {
+  const _PredictionHero({required this.reading, required this.color});
+
+  final SensorReading reading;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            statusColor.withValues(alpha: 0.12),
-            AppTheme.surfaceWhite,
+            color.withValues(alpha: 0.16),
+            color.withValues(alpha: 0.055),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: statusColor.withValues(alpha: 0.25),
-          width: 1.2,
-        ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: color.withValues(alpha: 0.30), width: 1.5),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              isSafe ? Icons.verified_user_rounded : Icons.shield_rounded,
-              color: statusColor,
-              size: 24,
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                child: Icon(
+                  reading.status == QualityStatus.safe
+                      ? Icons.verified_rounded
+                      : Icons.warning_amber_rounded,
+                  color: Colors.white,
+                  size: 27,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'ML PREDICTION',
+                      style: TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 260),
+                      child: Text(
+                        reading.statusLabel,
+                        key: ValueKey(reading.statusLabel),
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  '${reading.confidence.toStringAsFixed(0)}%',
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 15),
+          Text(
+            reading.message,
+            style: const TextStyle(
+              color: Color(0xFF334155),
+              fontSize: 14,
+              height: 1.45,
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isSafe
-                      ? 'Water & Air Quality: Safe'
-                      : 'Attention: Environmental Variance Detected',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
-                  ),
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              const Icon(
+                Icons.psychology_alt_rounded,
+                size: 17,
+                color: Color(0xFF64748B),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Confidence: ${reading.confidence.toStringAsFixed(0)}%',
+                style: const TextStyle(
+                  color: Color(0xFF64748B),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  isSafe
-                      ? 'Parameters within safe WHO drinking and atmospheric bounds.'
-                      : 'Review individual sensor cards below for parameter alerts.',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11,
-                    color: AppTheme.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildRawPacketCard(
-    BuildContext context,
-    BleProvider ble,
-    SensorData data,
-  ) {
+class _SimulationControls extends StatelessWidget {
+  const _SimulationControls({required this.selected, required this.onSelected});
+
+  final MockScenario selected;
+  final ValueChanged<MockScenario> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.receipt_long_rounded,
-            size: 18,
-            color: AppTheme.primaryBlue,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Simulate',
+              style: TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
               children: [
-                Text(
-                  'Latest Raw Packet:',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textMuted,
+                Expanded(
+                  child: _ScenarioChip(
+                    label: 'Safe',
+                    icon: Icons.check_circle_outline_rounded,
+                    selected: selected == MockScenario.safe,
+                    color: const Color(0xFF10B981),
+                    onTap: () => onSelected(MockScenario.safe),
                   ),
                 ),
-                Text(
-                  data.rawString,
-                  style: GoogleFonts.firaCode(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                const SizedBox(width: 7),
+                Expanded(
+                  child: _ScenarioChip(
+                    label: 'Warning',
+                    icon: Icons.warning_amber_rounded,
+                    selected: selected == MockScenario.warning,
+                    color: const Color(0xFFF59E0B),
+                    onTap: () => onSelected(MockScenario.warning),
                   ),
-                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: _ScenarioChip(
+                    label: 'Alcohol',
+                    icon: Icons.science_rounded,
+                    selected: selected == MockScenario.alcoholDetected,
+                    color: const Color(0xFFDC2626),
+                    onTap: () => onSelected(MockScenario.alcoholDetected),
+                  ),
                 ),
               ],
             ),
-          ),
-          TextButton(
-            onPressed: () => _showRawLogsModal(context, ble),
-            child: const Text('Logs'),
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScenarioChip extends StatelessWidget {
+  const _ScenarioChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? color.withValues(alpha: 0.13)
+              : const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? color : const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 17,
+              color: selected ? color : const Color(0xFF64748B),
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? color : const Color(0xFF475569),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
