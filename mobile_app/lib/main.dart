@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
-import 'providers/ble_provider.dart';
-import 'screens/splash_scan_screen.dart';
-import 'theme/app_theme.dart';
+import 'screens/connection_screen.dart';
+import 'screens/dashboard_screen.dart';
+import 'screens/history_screen.dart';
+import 'screens/splash_screen.dart';
+import 'services/mock_data_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Set immersive status bar styling for medical/clean aesthetic
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: AppTheme.surfaceWhite,
+      systemNavigationBarColor: Colors.white,
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
@@ -21,21 +21,127 @@ void main() {
   runApp(const ArogyaApp());
 }
 
-/// The Arogya Application Root
-class ArogyaApp extends StatelessWidget {
+class ArogyaApp extends StatefulWidget {
   const ArogyaApp({super.key});
 
   @override
+  State<ArogyaApp> createState() => _ArogyaAppState();
+}
+
+class _ArogyaAppState extends State<ArogyaApp> {
+  late final MockDataService _dataService;
+
+  @override
+  void initState() {
+    super.initState();
+    _dataService = MockDataService();
+  }
+
+  @override
+  void dispose() {
+    _dataService.dispose();
+    super.dispose();
+  }
+
+  Route<dynamic> _onGenerateRoute(RouteSettings settings) {
+    final Widget page;
+
+    switch (settings.name) {
+      case '/connection':
+        page = ConnectionScreen(dataService: _dataService);
+        break;
+      case '/dashboard':
+        page = DashboardScreen(dataService: _dataService);
+        break;
+      case '/history':
+        page = HistoryScreen(dataService: _dataService);
+        break;
+      case '/':
+      default:
+        page = SplashScreen(dataService: _dataService);
+        break;
+    }
+
+    return PageRouteBuilder<void>(
+      settings: settings,
+      pageBuilder: (_, __, ___) => page,
+      transitionDuration: const Duration(milliseconds: 420),
+      reverseTransitionDuration: const Duration(milliseconds: 320),
+      transitionsBuilder: (_, animation, __, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(opacity: curved, child: child);
+      },
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => BleProvider()),
-      ],
-      child: MaterialApp(
-        title: 'Arogya',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
-        home: const SplashScanScreen(),
+    return MaterialApp(
+      title: 'Arogya',
+      debugShowCheckedModeBanner: false,
+      initialRoute: '/',
+      onGenerateRoute: _onGenerateRoute,
+      theme: _buildTheme(),
+    );
+  }
+
+  ThemeData _buildTheme() {
+    const navy = Color(0xFF0F172A);
+    const blue = Color(0xFF0284C7);
+
+    final base = ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      scaffoldBackgroundColor: const Color(0xFFF5FAFE),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: blue,
+        brightness: Brightness.light,
+        primary: blue,
+        secondary: const Color(0xFF38BDF8),
+        surface: Colors.white,
+      ),
+    );
+
+    return base.copyWith(
+      textTheme: base.textTheme.apply(bodyColor: navy, displayColor: navy),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.transparent,
+        foregroundColor: navy,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: blue,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 52),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: blue,
+          minimumSize: const Size(0, 52),
+          side: const BorderSide(color: Color(0xFFBAE6FD)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
       ),
     );
   }
