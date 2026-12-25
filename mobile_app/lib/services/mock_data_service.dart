@@ -1,12 +1,46 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/sensor_reading.dart';
 
 class MockDataService {
-  MockDataService() {
-    _history = _buildInitialHistory();
+  MockDataService(this._prefs) {
+    final saved = _prefs.getStringList('history');
+    _history =
+        saved?.map((row) => SensorReading.fromJson(jsonDecode(row))).toList() ??
+        _buildInitialHistory();
   }
+
+  final SharedPreferences _prefs;
+  bool get autoReconnect => _prefs.getBool('auto') ?? true;
+  bool get shouldResume =>
+      autoReconnect && (_prefs.getBool('connected') ?? false);
+  Future<bool> setAutoReconnect(bool value) => _prefs.setBool('auto', value);
+  Future<bool> setConnected(bool value) => _prefs.setBool('connected', value);
+
+  Future<bool> save(SensorReading reading) => _update([reading, ..._history]);
+  Future<bool> delete(SensorReading reading) =>
+      _update([..._history]..remove(reading));
+
+  Future<bool> _update(List<SensorReading> entries) async {
+    try {
+      if (!await _prefs.setStringList(
+        'history',
+        entries.map((r) => jsonEncode(r.toJson())).toList(),
+      )) {
+        return false;
+      }
+      _history = entries;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  MockScenario scenario = MockScenario.safe;
+  SensorReading _baseline = _safeReading();
 
   final Random _random = Random();
   final StreamController<SensorReading> _controller =
@@ -23,9 +57,9 @@ class MockDataService {
   void start() {
     _timer ??= Timer.periodic(const Duration(milliseconds: 1500), (_) {
       _current = _current.copyWith(
-        tds: _jitter(_current.tds, 2.2, 40, 900),
-        mq3: _jitter(_current.mq3, 32, 1500, 4200),
-        mq135: _jitter(_current.mq135, 14, 250, 1000),
+        tds: _jitter(_baseline.tds, 2.2, 40, 900),
+        mq3: _jitter(_baseline.mq3, 32, 1500, 4200),
+        mq135: _jitter(_baseline.mq135, 14, 250, 1000),
         timestamp: DateTime.now(),
       );
       _controller.add(_current);
@@ -45,7 +79,8 @@ class MockDataService {
     };
 
     _current = reading;
-    _history.insert(0, reading);
+    this.scenario = scenario;
+    _baseline = reading;
     _controller.add(reading);
   }
 
@@ -63,7 +98,8 @@ class MockDataService {
       confidence: 96,
       timestamp: DateTime.now(),
       sampleLabel: 'Fresh water',
-      message: 'Liquid purity is within safe consumption limits.',
+      message:
+          'Demo readings are within range. This simulation cannot confirm safety.',
     );
   }
 
