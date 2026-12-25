@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'screens/connection_screen.dart';
@@ -6,7 +7,7 @@ import 'screens/history_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/mock_data_service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   SystemChrome.setSystemUIOverlayStyle(
@@ -18,11 +19,12 @@ void main() {
     ),
   );
 
-  runApp(const ArogyaApp());
+  runApp(ArogyaApp(preferences: await SharedPreferences.getInstance()));
 }
 
 class ArogyaApp extends StatefulWidget {
-  const ArogyaApp({super.key});
+  const ArogyaApp({super.key, required this.preferences});
+  final SharedPreferences preferences;
 
   @override
   State<ArogyaApp> createState() => _ArogyaAppState();
@@ -34,7 +36,7 @@ class _ArogyaAppState extends State<ArogyaApp> {
   @override
   void initState() {
     super.initState();
-    _dataService = MockDataService();
+    _dataService = MockDataService(widget.preferences);
   }
 
   @override
@@ -90,12 +92,12 @@ class _ArogyaAppState extends State<ArogyaApp> {
 
   ThemeData _buildTheme() {
     const navy = Color(0xFF0F172A);
-    const blue = Color(0xFF0284C7);
+    const blue = Color(0xFF0369A1);
 
     final base = ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      scaffoldBackgroundColor: const Color(0xFFF5FAFE),
+      scaffoldBackgroundColor: const Color(0xFFFFFFFF),
       colorScheme: ColorScheme.fromSeed(
         seedColor: blue,
         brightness: Brightness.light,
