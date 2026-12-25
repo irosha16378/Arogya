@@ -3,48 +3,127 @@ import 'package:flutter/material.dart';
 import '../models/sensor_reading.dart';
 import '../services/mock_data_service.dart';
 
-class HistoryScreen extends StatelessWidget {
+class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key, required this.dataService});
-
   final MockDataService dataService;
 
   @override
-  Widget build(BuildContext context) {
-    final history = dataService.history;
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Test History',
-          style: TextStyle(
-            color: Color(0xFF0F172A),
-            fontWeight: FontWeight.w800,
+class _HistoryScreenState extends State<HistoryScreen> {
+  String query = '';
+  QualityStatus? filter;
+
+  Future<void> _delete(SensorReading reading) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Delete inspection?'),
+        content: Text('Remove ?${reading.sampleLabel}? from this device?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
           ),
-        ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ok = await widget.dataService.delete(reading);
+    if (!mounted) return;
+    if (ok) {
+      setState(() {});
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not delete inspection')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.dataService.history;
+    final results = all
+        .where(
+          (r) =>
+              (filter == null || filter == r.status) &&
+              r.sampleLabel.toLowerCase().contains(query),
+        )
+        .toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Test history')),
       body: SafeArea(
-        top: false,
-        child: history.isEmpty
-            ? const Center(
-                child: Text(
-                  'No inspection history yet.',
-                  style: TextStyle(color: Color(0xFF64748B)),
+        child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextField(
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search samples',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(18)),
                 ),
-              )
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-                itemCount: history.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
-                itemBuilder: (_, index) =>
-                    _HistoryCard(reading: history[index]),
               ),
+              onChanged: (value) =>
+                  setState(() => query = value.trim().toLowerCase()),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final status in <QualityStatus?>[
+                  null,
+                  ...QualityStatus.values,
+                ])
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(switch (status) {
+                      null => 'All',
+                      QualityStatus.safe => 'Safe',
+                      QualityStatus.warning => 'Warning',
+                      QualityStatus.contaminated => 'Contaminated',
+                    }),
+                    selected: filter == status,
+                    onSelected: (_) => setState(() => filter = status),
+                  ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                'Demo inspections ? ${results.length} of ${all.length}',
+              ),
+            ),
+            if (results.isEmpty)
+              Text(
+                all.isEmpty
+                    ? 'Save a reading from the dashboard to get started.'
+                    : 'No matching inspections. Try another name or filter.',
+              ),
+            for (final reading in results)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _HistoryCard(
+                  reading: reading,
+                  onDelete: () => _delete(reading),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.reading});
+  const _HistoryCard({required this.reading, required this.onDelete});
+  final VoidCallback onDelete;
 
   final SensorReading reading;
 
@@ -133,13 +212,20 @@ class _HistoryCard extends StatelessWidget {
                 color: Color(0xFF64748B),
               ),
               const SizedBox(width: 6),
-              Text(
-                'Confidence ${reading.confidence.toStringAsFixed(0)}%',
-                style: const TextStyle(
-                  color: Color(0xFF64748B),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  'Confidence ${reading.confidence.toStringAsFixed(0)}%',
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Delete inspection',
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline),
               ),
             ],
           ),
