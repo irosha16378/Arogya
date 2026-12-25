@@ -31,7 +31,9 @@ class _SplashScreenState extends State<SplashScreen>
 
     _navigationTimer = Timer(const Duration(milliseconds: 2200), () {
       if (mounted) {
-        Navigator.of(context).pushReplacementNamed('/connection');
+        Navigator.of(context).pushReplacementNamed(
+          widget.dataService.shouldResume ? '/dashboard' : '/connection',
+        );
       }
     });
   }
