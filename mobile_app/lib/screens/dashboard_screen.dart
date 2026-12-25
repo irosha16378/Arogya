@@ -23,6 +23,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedScenario = widget.dataService.scenario;
     _reading = widget.dataService.current;
     _subscription = widget.dataService.stream.listen((reading) {
       if (mounted) setState(() => _reading = reading);
@@ -40,6 +41,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _selectScenario(MockScenario scenario) {
     setState(() => _selectedScenario = scenario);
     widget.dataService.selectScenario(scenario);
+  }
+
+  Future<void> _save() async {
+    final snapshot = _reading;
+    var name = snapshot.sampleLabel;
+    final label = await showDialog<String>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Save inspection'),
+          scrollable: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Demo ? ${snapshot.statusLabel} ? ${snapshot.tds.round()} ppm',
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                initialValue: snapshot.sampleLabel,
+                autofocus: true,
+                maxLength: 48,
+                decoration: const InputDecoration(
+                  labelText: 'Sample name',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (text) => refresh(() => name = text.trim()),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: name.isEmpty
+                  ? null
+                  : () => Navigator.pop(dialog, name),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (label == null || !mounted) return;
+    final saved = await widget.dataService.save(
+      snapshot.copyWith(sampleLabel: label),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            saved ? 'Inspection saved' : 'Could not save inspection',
+          ),
+          action: saved
+              ? SnackBarAction(
+                  label: 'View',
+                  onPressed: () => Navigator.pushNamed(context, '/history'),
+                )
+              : null,
+        ),
+      );
   }
 
   Future<void> _disconnect() async {
@@ -152,6 +218,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
                 children: [
                   _PredictionHero(reading: _reading, color: statusColor),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _save,
+                    icon: const Icon(Icons.bookmark_add_outlined),
+                    label: const Text('Save inspection'),
+                  ),
+                  const SizedBox(height: 12),
+                  _SimulationControls(
+                    selected: _selectedScenario,
+                    onSelected: _selectScenario,
+                  ),
                   const SizedBox(height: 18),
                   SensorGaugeCard(
                     title: 'TDS Sensor',
@@ -193,10 +270,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ],
               ),
-            ),
-            _SimulationControls(
-              selected: _selectedScenario,
-              onSelected: _selectScenario,
             ),
           ],
         ),
