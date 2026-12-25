@@ -23,6 +23,28 @@ class SensorReading {
   final String sampleLabel;
   final String message;
 
+  Map<String, dynamic> toJson() => {
+    'tds': tds,
+    'mq3': mq3,
+    'mq135': mq135,
+    'status': status.name,
+    'confidence': confidence,
+    'time': timestamp.toUtc().toIso8601String(),
+    'label': sampleLabel,
+    'message': message,
+  };
+
+  factory SensorReading.fromJson(Map<String, dynamic> data) => SensorReading(
+    tds: data['tds'],
+    mq3: data['mq3'],
+    mq135: data['mq135'],
+    status: QualityStatus.values.byName(data['status']),
+    confidence: data['confidence'],
+    timestamp: DateTime.parse(data['time']).toLocal(),
+    sampleLabel: data['label'],
+    message: data['message'],
+  );
+
   SensorReading copyWith({
     double? tds,
     double? mq3,
