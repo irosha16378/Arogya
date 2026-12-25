@@ -21,7 +21,6 @@ class _ConnectionScreenState extends State<ConnectionScreen>
   bool _isScanning = false;
   bool _showDevice = false;
   bool _isConnecting = false;
-  bool _autoReconnect = true;
 
   @override
   void initState() {
@@ -64,12 +63,26 @@ class _ConnectionScreenState extends State<ConnectionScreen>
     setState(() => _isConnecting = true);
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (!mounted) return;
+    await widget.dataService.setConnected(true);
+    if (!mounted) return;
     Navigator.of(context).pushReplacementNamed('/dashboard');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        title: const Text('Arogya'),
+        actions: [
+          IconButton(
+            tooltip: 'Test history',
+            onPressed: _isConnecting
+                ? null
+                : () => Navigator.pushNamed(context, '/history'),
+            icon: const Icon(Icons.history_rounded),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
@@ -106,7 +119,7 @@ class _ConnectionScreenState extends State<ConnectionScreen>
             ),
             const SizedBox(height: 8),
             const Text(
-              'Turn on your ESP32 inspection unit and scan for a nearby device.',
+              'Try a simulated inspection. No hardware or Bluetooth permissions needed.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Color(0xFF475569),
@@ -116,7 +129,7 @@ class _ConnectionScreenState extends State<ConnectionScreen>
             ),
             const SizedBox(height: 28),
             FilledButton.icon(
-              onPressed: _isScanning ? null : _scan,
+              onPressed: _isScanning || _isConnecting ? null : _scan,
               icon: _isScanning
                   ? const SizedBox(
                       width: 19,
@@ -149,8 +162,11 @@ class _ConnectionScreenState extends State<ConnectionScreen>
               ),
               child: SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                value: _autoReconnect,
-                onChanged: (value) => setState(() => _autoReconnect = value),
+                value: widget.dataService.autoReconnect,
+                onChanged: (value) async {
+                  await widget.dataService.setAutoReconnect(value);
+                  if (mounted) setState(() {});
+                },
                 secondary: const Icon(
                   Icons.autorenew_rounded,
                   color: Color(0xFF0284C7),
@@ -163,7 +179,7 @@ class _ConnectionScreenState extends State<ConnectionScreen>
                   ),
                 ),
                 subtitle: const Text(
-                  'Reconnect automatically when the device is nearby.',
+                  'Resume a connected demo when you reopen the app.',
                   style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
                 ),
               ),
@@ -179,7 +195,7 @@ class _ConnectionScreenState extends State<ConnectionScreen>
                 ),
                 SizedBox(width: 6),
                 Text(
-                  'Mock connection for frontend preview',
+                  'Demo mode',
                   style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                 ),
               ],
@@ -214,71 +230,32 @@ class _DeviceCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: const Color(0xFFD1FAE5),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: const Icon(
-              Icons.bluetooth_connected_rounded,
-              color: Color(0xFF059669),
-            ),
+          const Text(
+            'Arogya (ESP32)',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Arogya (ESP32)',
-                  style: TextStyle(
-                    color: Color(0xFF0F172A),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                SizedBox(height: 5),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.signal_cellular_alt_rounded,
-                      size: 15,
-                      color: Color(0xFF64748B),
-                    ),
-                    SizedBox(width: 5),
-                    Text(
-                      'Strong signal',
-                      style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
-                    ),
-                    SizedBox(width: 12),
-                    Icon(
-                      Icons.battery_full_rounded,
-                      size: 17,
-                      color: Color(0xFF059669),
-                    ),
-                    SizedBox(width: 4),
-                    Text(
-                      '86%',
-                      style: TextStyle(
-                        color: Color(0xFF059669),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          const SizedBox(height: 8),
+          const Wrap(
+            spacing: 6,
+            children: [
+              Icon(Icons.signal_cellular_alt_rounded, size: 18),
+              Text('Strong'),
+              Icon(
+                Icons.battery_full_rounded,
+                color: Color(0xff047857),
+                size: 18,
+              ),
+              Text('86%'),
+            ],
           ),
-          const SizedBox(width: 8),
+          const SizedBox(height: 12),
           FilledButton(
             onPressed: isConnecting ? null : onConnect,
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF10B981),
+              backgroundColor: const Color(0xFF047857),
               minimumSize: const Size(88, 44),
               padding: const EdgeInsets.symmetric(horizontal: 14),
             ),
