@@ -65,6 +65,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
 
     if (confirmed == true && mounted) {
+      await widget.dataService.setConnected(false);
+      if (!mounted) return;
       widget.dataService.stop();
       Navigator.of(
         context,
