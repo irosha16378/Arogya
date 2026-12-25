@@ -165,7 +165,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Icon(Icons.circle, color: Color(0xFF10B981), size: 8),
                 SizedBox(width: 5),
                 Text(
-                  'Live mock telemetry',
+                  'Demo readings',
                   style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                 ),
               ],
@@ -294,7 +294,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ? const Color(0xFF10B981)
       : (value < 600 ? const Color(0xFFF59E0B) : const Color(0xFFDC2626));
   String _tdsNote(double value) => value < 300
-      ? 'TDS is within the preferred drinking range.'
+      ? 'TDS is within the demo range.'
       : 'TDS is elevated; inspect mineral and impurity levels.';
 
   String _mq3Label(double value) =>
@@ -362,7 +362,7 @@ class _PredictionHero extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'ML PREDICTION',
+                      'DEMO RESULT',
                       style: TextStyle(
                         color: Color(0xFF64748B),
                         fontSize: 11,
@@ -373,14 +373,17 @@ class _PredictionHero extends StatelessWidget {
                     const SizedBox(height: 3),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 260),
-                      child: Text(
-                        reading.statusLabel,
-                        key: ValueKey(reading.statusLabel),
-                        style: TextStyle(
-                          color: color,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          reading.statusLabel,
+                          key: ValueKey(reading.statusLabel),
+                          style: TextStyle(
+                            color: color,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
                     ),
